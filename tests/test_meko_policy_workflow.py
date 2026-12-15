@@ -43,4 +43,3 @@ def test_policy_missing_required_safeguard_forces_escalation():
         "policy_context": "Refunds are available within 30 calendar days.",
     })
     assert result["policy_result"]["verified"] is False
-

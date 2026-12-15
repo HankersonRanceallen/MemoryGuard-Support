@@ -1,124 +1,119 @@
-
-"""LangGraph workflow: retrieve history -> verify current policy -> resolve/escalate."""
+"""Meko MCP client for the isolated MemoryGuard Support datapack."""
 from __future__ import annotations
 
+import asyncio
 import json
-from pathlib import Path
-from typing import TypedDict, Any
+import os
+from typing import Any
 
-from langgraph.graph import StateGraph, END
+from mcp import ClientSession
+from mcp.client.streamable_http import streamablehttp_client
 
-from app.meko_client import search_context
-
-ROOT = Path(__file__).resolve().parents[1]
-
-
-class SupportState(TypedDict, total=False):
-    customer_id: str
-    issue: str
-    customer_history: str
-    policy_result: dict[str, Any]
-    answer: str
-    status: str
-    sources: list[str]
+MEKO_URL = os.getenv("MEKO_MCP_URL", "https://mcp.mekodata.ai/mcp")
+MEKO_DATAPACK_ID = os.getenv("MEKO_DATAPACK_ID", "").strip()
 
 
-def _load_policies() -> dict:
-    return json.loads((ROOT / "data" / "sample_policies.json").read_text())
+class MekoNotConfigured(RuntimeError):
+    """Raised when required local Meko configuration is missing."""
 
 
-def retrieve_customer_history(state: SupportState) -> SupportState:
-    query = (
-        f"MemoryGuard Support customer history. Customer ID: {state['customer_id']}. "
-        f"Current issue: {state['issue']}. Retrieve prior tickets, promises, "
-        "billing events, and resolutions. Return only relevant information."
-    )
-    history = search_context(query)
-    return {"customer_history": history}
+class MekoToolError(RuntimeError):
+    """Raised when Meko rejects a tool call."""
 
 
-def verify_policy(state: SupportState) -> SupportState:
-    policies = _load_policies()
-    issue = state["issue"].lower()
-    policy = policies["refund_policy"]
-    relevant = any(word in issue for word in ("refund", "return", "charge", "billing", "payment"))
-    if not relevant:
-        return {
-            "policy_result": {
-                "verified": False,
-                "policy_name": "General support",
-                "policy_version": policies["policy_version"],
-                "decision": "human_review",
-                "reason": "This demo currently verifies billing and refund issues only.",
-            }
-        }
-
-    # The demo intentionally uses a transparent, deterministic rule.
-    has_purchase = any(term in issue for term in ("purchase", "order", "charged", "charge"))
-    within_window = any(term in issue for term in ("yesterday", "2 days", "3 days", "within 30 days"))
-    if has_purchase and within_window:
-        decision = "eligible_for_review"
-        reason = "The issue appears to fall within the published 30-day review window; verify transaction details before issuing a refund."
-    else:
-        decision = "human_review"
-        reason = "The issue text does not establish all eligibility facts. Do not promise a refund."
+def _headers() -> dict[str, str]:
+    api_key = os.getenv("MEKO_API_KEY", "").strip()
+    if not api_key:
+        raise MekoNotConfigured(
+            "Meko is not connected yet. Add MEKO_API_KEY to your local .env file. "
+            "Never paste the key into chat or commit it to GitHub."
+        )
     return {
-        "policy_result": {
-            "verified": True,
-            "policy_name": policy["name"],
-            "policy_version": policies["policy_version"],
-            "decision": decision,
-            "reason": reason,
-            "policy_text": policy["rule"],
-        }
+        "Authorization": f"Bearer {api_key}",
+        "User-Agent": "MemoryGuard-Support/0.2",
     }
 
 
-def resolve_or_escalate(state: SupportState) -> SupportState:
-    policy = state.get("policy_result", {})
-    history = state.get("customer_history", "")
-    has_history = bool(history and "no matching" not in history.lower())
-    if not policy.get("verified") or policy.get("decision") == "human_review":
-        return {
-            "status": "Escalate",
-            "answer": (
-                "I don't have enough verified information to safely promise a resolution. "
-                "I've flagged this for a human support specialist. "
-                f"Reason: {policy.get('reason', 'Policy verification was incomplete')}"
-            ),
-            "sources": ["Current demo policy file", "Meko context search"],
-        }
+async def _call_tool(tool_name: str, arguments: dict[str, Any]) -> Any:
+    if not MEKO_DATAPACK_ID:
+        raise MekoNotConfigured(
+            "Set MEKO_DATAPACK_ID in .env to the dedicated MemoryGuard Support datapack ID."
+        )
 
-    context_note = (
-        "I found relevant prior support context in Meko and considered it."
-        if has_history
-        else "I did not find matching prior support context in Meko."
+    async with streamablehttp_client(MEKO_URL, headers=_headers()) as streams:
+        read_stream, write_stream = streams[0], streams[1]
+        async with ClientSession(read_stream, write_stream) as session:
+            await session.initialize()
+            result = await session.call_tool(
+                tool_name,
+                {**arguments, "datapack_id": MEKO_DATAPACK_ID},
+            )
+            if getattr(result, "isError", False):
+                detail = _content_to_text(result)
+                raise MekoToolError(f"Meko tool '{tool_name}' failed: {detail}")
+            return result
+
+
+def _run(coro: Any) -> Any:
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return asyncio.run(coro)
+    raise RuntimeError(
+        "An event loop is already running. Use the async Meko client from this context."
     )
-    return {
-        "status": "Needs transaction verification",
-        "answer": (
-            "Thanks for contacting support. Based on the current demo policy, "
-            "this may qualify for a refund review, but a support specialist must "
-            "verify the transaction date, payment status, and order details before "
-            "confirming eligibility. " + context_note
-        ),
-        "sources": [
-            f"{policy.get('policy_name')} ({policy.get('policy_version')})",
-            "Meko customer-history search",
-        ],
-    }
 
 
-def build_graph():
-    graph = StateGraph(SupportState)
-    graph.add_node("retrieve_history", retrieve_customer_history)
-    graph.add_node("verify_policy", verify_policy)
-    graph.add_node("resolve", resolve_or_escalate)
-    graph.set_entry_point("retrieve_history")
-    graph.add_edge("retrieve_history", "verify_policy")
-    graph.add_edge("verify_policy", "resolve")
-    graph.add_edge("resolve", END)
-    return graph.compile()
+def _content_to_text(result: Any) -> str:
+    """Normalize MCP text and structured results into readable JSON/text."""
+    structured = getattr(result, "structuredContent", None)
+    if structured is not None:
+        if isinstance(structured, str):
+            return structured
+        return json.dumps(structured, ensure_ascii=False, indent=2)
+
+    parts: list[str] = []
+    for item in getattr(result, "content", []) or []:
+        item_text = getattr(item, "text", None)
+        if item_text:
+            parts.append(item_text)
+    return "\n".join(parts).strip() or str(result)
 
 
-support_graph = build_graph()
+def search_context(query: str, limit: int = 6) -> str:
+    """Search Meko memories, shared knowledge, and conversation context."""
+    result = _run(
+        _call_tool(
+            "context_search",
+            {"query": query, "limit": limit},
+        )
+    )
+    return _content_to_text(result)
+
+
+def search_knowledgebase(query: str, limit: int = 6) -> str:
+    """Search only indexed documents in this datapack's Knowledge Base."""
+    result = _run(
+        _call_tool(
+            "knowledgebase_search",
+            {"query": query, "limit": limit},
+        )
+    )
+    return _content_to_text(result)
+
+
+def save_memory(text: str) -> str:
+    """Save a synthetic support outcome to the dedicated Meko datapack."""
+    result = _run(
+        _call_tool(
+            "memory_add",
+            {
+                "text": text,
+                "metadata": {
+                    "application": "MemoryGuard Support",
+                    "data_type": "synthetic_demo_support_outcome",
+                },
+            },
+        )
+    )
+    return _content_to_text(result)

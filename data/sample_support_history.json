@@ -1,0 +1,10 @@
+[
+  {
+    "customer_id": "CUST-1001",
+    "ticket_id": "TKT-2001",
+    "date": "2026-12-01",
+    "issue": "Customer asked whether a pending card authorization was a completed charge.",
+    "resolution": "Agent explained that pending authorizations require payment-status verification and did not promise a refund.",
+    "synthetic": true
+  }
+]

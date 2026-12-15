@@ -1,0 +1,5 @@
+streamlit>=1.40,<2
+langgraph>=0.2.60,<2
+mcp>=1.9,<2
+python-dotenv>=1.0,<2
+pytest>=8,<9

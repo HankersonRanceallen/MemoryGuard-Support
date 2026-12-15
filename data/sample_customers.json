@@ -1,0 +1,14 @@
+[
+  {
+    "customer_id": "CUST-1001",
+    "name": "Alex Morgan",
+    "email": "alex@example.test",
+    "note": "Synthetic demo customer. Previously contacted support about a billing question."
+  },
+  {
+    "customer_id": "CUST-1002",
+    "name": "Jordan Lee",
+    "email": "jordan@example.test",
+    "note": "Synthetic demo customer. No prior support history supplied."
+  }
+]

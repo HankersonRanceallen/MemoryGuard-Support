@@ -17,7 +17,9 @@ def test_complete_retrieved_policy_never_promises_refund():
         "Customers may request a refund review within 30 calendar days of purchase. "
         "A duplicate charge must be verified against transaction records. "
         "Never guarantee a refund until payment status, order details, and applicable "
-        "policy are checked by an authorized support specialist."
+        "policy are checked by an authorized support specialist. "
+        "Escalate to a human support specialist when transaction records are unavailable "
+        "or policy is ambiguous."
     )
     verified = verify_policy({
         "customer_id": "CUST-1001",
@@ -25,6 +27,7 @@ def test_complete_retrieved_policy_never_promises_refund():
         "policy_context": policy,
     })
     assert verified["policy_result"]["verified"] is True
+
     resolved = resolve_or_escalate({
         "customer_id": "CUST-1001",
         "issue": "I purchased my order 2 days ago and was charged twice. Can I get a refund?",

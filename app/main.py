@@ -1,13 +1,12 @@
-
 from __future__ import annotations
 
 import streamlit as st
 from dotenv import load_dotenv
 
+load_dotenv()
+
 from app.agents import support_graph
 from app.meko_client import MekoNotConfigured, save_memory
-
-load_dotenv()
 
 st.set_page_config(page_title="MemoryGuard Support", page_icon="🛡️", layout="wide")
 

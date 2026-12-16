@@ -28,19 +28,29 @@ provides cautious next steps or escalates when facts are missing.
 
 Requires Python 3.11 or newer.
 
+Create and activate a virtual environment:
+
+**Windows PowerShell**
+```powershell
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+```
+
+**macOS/Linux**
 ```bash
 python -m venv .venv
-# Windows PowerShell:
-.venv\Scripts\Activate.ps1
-# macOS/Linux:
-# source .venv/bin/activate
+source .venv/bin/activate
+```
 
+Install dependencies:
+
+```bash
 pip install -r requirements.txt
 ```
 
-Copy `.env.example` to `.env`, then set `MEKO_API_KEY` to a key created in
-Meko Settings → API Keys. Keep the key private. The datapack ID is prefilled
-for the MemoryGuard Support datapack created for this project.
+Copy `.env.example` to `.env`, then set `MEKO_API_KEY` to a key created in Meko Settings → API Keys. Keep the key private. The datapack ID is prefilled for the MemoryGuard Support datapack created for this project.
+
+Start the application:
 
 ```bash
 streamlit run app/main.py
@@ -48,13 +58,9 @@ streamlit run app/main.py
 
 ## Meko connection details
 
-The app connects to `https://mcp.mekodata.ai/mcp` using the MCP Python SDK.
-It sends the API key in the `Authorization: Bearer ...` header and includes
-the required `User-Agent` header. Calls target only the configured
-`MEKO_DATAPACK_ID`.
+The app connects to `https://mcp.mekodata.ai/mcp` using the MCP Python SDK. It sends the API key in the `Authorization: Bearer ...` header and includes the required `User-Agent` header. Calls target only the configured `MEKO_DATAPACK_ID`.
 
-The app currently uses Meko `context_search` to retrieve relevant context and
-`memory_add` only when the user explicitly clicks **Save this synthetic outcome to Meko**.
+The app currently uses Meko context_search to retrieve relevant context, knowledgebase_search to retrieve policy knowledge, and memory_add only when the user explicitly clicks Save this synthetic outcome to Meko. These tool names and argument schemas still need to be validated against the live Meko MCP server.
 
 ## Current prototype limitations
 

@@ -1,119 +1,156 @@
-"""Meko MCP client for the isolated MemoryGuard Support datapack."""
+"""LangGraph workflow for Meko-backed customer support with policy safeguards."""
 from __future__ import annotations
 
-import asyncio
-import json
-import os
-from typing import Any
+from typing import TypedDict, Any
 
-from mcp import ClientSession
-from mcp.client.streamable_http import streamablehttp_client
+from langgraph.graph import StateGraph, END
 
-MEKO_URL = os.getenv("MEKO_MCP_URL", "https://mcp.mekodata.ai/mcp")
-MEKO_DATAPACK_ID = os.getenv("MEKO_DATAPACK_ID", "").strip()
+from app.meko_client import search_context, search_knowledgebase
 
 
-class MekoNotConfigured(RuntimeError):
-    """Raised when required local Meko configuration is missing."""
+class SupportState(TypedDict, total=False):
+    customer_id: str
+    issue: str
+    customer_history: str
+    policy_context: str
+    policy_result: dict[str, Any]
+    answer: str
+    status: str
+    sources: list[str]
 
 
-class MekoToolError(RuntimeError):
-    """Raised when Meko rejects a tool call."""
+def retrieve_customer_history(state: SupportState) -> SupportState:
+    query = (
+        "Find prior support history for customer "
+        f"{state['customer_id']}. Current issue: {state['issue']}. "
+        "Return relevant previous tickets, customer statements, promises, "
+        "billing events, and outcomes. Separate claims from verified facts."
+    )
+    return {"customer_history": search_context(query, limit=6)}
 
 
-def _headers() -> dict[str, str]:
-    api_key = os.getenv("MEKO_API_KEY", "").strip()
-    if not api_key:
-        raise MekoNotConfigured(
-            "Meko is not connected yet. Add MEKO_API_KEY to your local .env file. "
-            "Never paste the key into chat or commit it to GitHub."
+def retrieve_current_policy(state: SupportState) -> SupportState:
+    query = (
+        "Find the current refund, billing, duplicate-charge, and escalation "
+        f"policy applicable to this customer issue: {state['issue']}. "
+        "Return policy version, effective date, refund review window, "
+        "transaction verification requirements, and escalation rules."
+    )
+    return {"policy_context": search_knowledgebase(query, limit=6)}
+
+
+def verify_policy(state: SupportState) -> SupportState:
+    policy_text = (state.get("policy_context") or "").strip()
+    issue = state["issue"].lower()
+
+    if not policy_text or policy_text.lower() in {"[]", "{}", "null"}:
+        return {
+            "policy_result": {
+                "verified": False,
+                "decision": "human_review",
+                "reason": "Meko returned no current policy text. Do not rely on prior memories.",
+                "policy_text": policy_text or "No policy result returned.",
+            }
+        }
+
+    normalized = " ".join(policy_text.lower().split())
+    has_refund_window = "30 calendar days" in normalized
+    has_duplicate_charge_rule = (
+        "duplicate charge" in normalized
+        and ("transaction records" in normalized or "payment processor" in normalized)
+    )
+    has_no_promise_rule = (
+        "never guarantee a refund" in normalized
+        or "do not promise a reversal" in normalized
+    )
+    has_escalation_rule = (
+        "escalate to a human" in normalized
+        or "human support specialist" in normalized
+    )
+    complete = (
+        has_refund_window
+        and has_duplicate_charge_rule
+        and has_no_promise_rule
+        and has_escalation_rule
+    )
+
+    billing_issue = any(
+        word in issue
+        for word in ("refund", "return", "charge", "billing", "payment")
+    )
+    if not billing_issue:
+        reason = "This prototype only handles billing and refund issues."
+    elif not complete:
+        reason = "The retrieved policy is missing one or more required safeguards."
+    else:
+        reason = (
+            "The policy was retrieved, but transaction records and payment status "
+            "still require verification by an authorized support specialist."
         )
+
     return {
-        "Authorization": f"Bearer {api_key}",
-        "User-Agent": "MemoryGuard-Support/0.2",
+        "policy_result": {
+            "verified": complete and billing_issue,
+            "decision": "human_review",
+            "reason": reason,
+            "policy_text": policy_text,
+            "refund_window_found": has_refund_window,
+            "duplicate_charge_rule_found": has_duplicate_charge_rule,
+            "no_promise_rule_found": has_no_promise_rule,
+            "escalation_rule_found": has_escalation_rule,
+        }
     }
 
 
-async def _call_tool(tool_name: str, arguments: dict[str, Any]) -> Any:
-    if not MEKO_DATAPACK_ID:
-        raise MekoNotConfigured(
-            "Set MEKO_DATAPACK_ID in .env to the dedicated MemoryGuard Support datapack ID."
-        )
-
-    async with streamablehttp_client(MEKO_URL, headers=_headers()) as streams:
-        read_stream, write_stream = streams[0], streams[1]
-        async with ClientSession(read_stream, write_stream) as session:
-            await session.initialize()
-            result = await session.call_tool(
-                tool_name,
-                {**arguments, "datapack_id": MEKO_DATAPACK_ID},
-            )
-            if getattr(result, "isError", False):
-                detail = _content_to_text(result)
-                raise MekoToolError(f"Meko tool '{tool_name}' failed: {detail}")
-            return result
-
-
-def _run(coro: Any) -> Any:
-    try:
-        asyncio.get_running_loop()
-    except RuntimeError:
-        return asyncio.run(coro)
-    raise RuntimeError(
-        "An event loop is already running. Use the async Meko client from this context."
+def resolve_or_escalate(state: SupportState) -> SupportState:
+    policy = state.get("policy_result", {})
+    history = (state.get("customer_history") or "").strip()
+    history_note = (
+        "Prior customer context was retrieved from Meko and treated as background, not proof."
+        if history and history.lower() not in {"[]", "{}", "null"}
+        else "No matching prior customer context was returned from Meko."
     )
 
-
-def _content_to_text(result: Any) -> str:
-    """Normalize MCP text and structured results into readable JSON/text."""
-    structured = getattr(result, "structuredContent", None)
-    if structured is not None:
-        if isinstance(structured, str):
-            return structured
-        return json.dumps(structured, ensure_ascii=False, indent=2)
-
-    parts: list[str] = []
-    for item in getattr(result, "content", []) or []:
-        item_text = getattr(item, "text", None)
-        if item_text:
-            parts.append(item_text)
-    return "\n".join(parts).strip() or str(result)
-
-
-def search_context(query: str, limit: int = 6) -> str:
-    """Search Meko memories, shared knowledge, and conversation context."""
-    result = _run(
-        _call_tool(
-            "context_search",
-            {"query": query, "limit": limit},
+    if not policy.get("verified"):
+        answer = (
+            "I can't safely recommend a refund or account action because the current "
+            "policy could not be fully verified. This needs human support review. "
+            f"{policy.get('reason', '')} {history_note}"
         )
-    )
-    return _content_to_text(result)
-
-
-def search_knowledgebase(query: str, limit: int = 6) -> str:
-    """Search only indexed documents in this datapack's Knowledge Base."""
-    result = _run(
-        _call_tool(
-            "knowledgebase_search",
-            {"query": query, "limit": limit},
+        status = "Escalate — policy not verified"
+    else:
+        answer = (
+            "Thanks for reporting this. The current policy allows a refund review "
+            "within 30 calendar days, but a duplicate charge must be checked against "
+            "transaction records. A support specialist must verify the transaction "
+            "date, payment status, and order details before confirming eligibility. "
+            "No refund or reversal is promised. "
+            f"{history_note}"
         )
-    )
-    return _content_to_text(result)
+        status = "Human review required — transaction verification"
+
+    return {
+        "status": status,
+        "answer": answer,
+        "sources": [
+            "Meko context_search (customer history)",
+            "Meko knowledgebase_search (current policy)",
+        ],
+    }
 
 
-def save_memory(text: str) -> str:
-    """Save a synthetic support outcome to the dedicated Meko datapack."""
-    result = _run(
-        _call_tool(
-            "memory_add",
-            {
-                "text": text,
-                "metadata": {
-                    "application": "MemoryGuard Support",
-                    "data_type": "synthetic_demo_support_outcome",
-                },
-            },
-        )
-    )
-    return _content_to_text(result)
+def build_graph():
+    graph = StateGraph(SupportState)
+    graph.add_node("retrieve_history", retrieve_customer_history)
+    graph.add_node("retrieve_policy", retrieve_current_policy)
+    graph.add_node("verify_policy", verify_policy)
+    graph.add_node("resolve", resolve_or_escalate)
+    graph.set_entry_point("retrieve_history")
+    graph.add_edge("retrieve_history", "retrieve_policy")
+    graph.add_edge("retrieve_policy", "verify_policy")
+    graph.add_edge("verify_policy", "resolve")
+    graph.add_edge("resolve", END)
+    return graph.compile()
+
+
+support_graph = build_graph()

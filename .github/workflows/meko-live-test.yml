@@ -42,7 +42,7 @@ jobs:
 
               headers = {
                   "Authorization": f"Bearer {api_key}",
-                  "User-Agent": "MemoryGuard-Support/0.3",
+                  "User-Agent": "meko-mcp-installer/1.0",
               }
 
               print("Connecting to Meko MCP server...")

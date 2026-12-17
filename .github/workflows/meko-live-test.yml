@@ -1,0 +1,79 @@
+
+name: Meko Live Connection Test
+
+on:
+  workflow_dispatch:
+
+jobs:
+  meko-connection:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install MCP SDK
+        run: pip install "mcp>=1.9,<2"
+
+      - name: Test Meko connection and discover tools
+        env:
+          MEKO_API_KEY: ${{ secrets.MEKO_API_KEY }}
+          MEKO_DATAPACK_ID: ${{ secrets.MEKO_DATAPACK_ID }}
+          MEKO_MCP_URL: https://mcp.mekodata.ai/mcp
+        run: |
+          python - <<'PY'
+          import asyncio
+          import os
+          from mcp import ClientSession
+          from mcp.client.streamable_http import streamablehttp_client
+
+          async def main():
+              url = os.environ["MEKO_MCP_URL"]
+              api_key = os.environ["MEKO_API_KEY"]
+              datapack_id = os.environ["MEKO_DATAPACK_ID"]
+
+              if not api_key or not datapack_id:
+                  raise RuntimeError("Required GitHub secrets are missing.")
+
+              headers = {
+                  "Authorization": f"Bearer {api_key}",
+                  "User-Agent": "MemoryGuard-Support/0.3",
+              }
+
+              print("Connecting to Meko MCP server...")
+
+              async with streamablehttp_client(url, headers=headers) as streams:
+                  async with ClientSession(streams[0], streams[1]) as session:
+                      await session.initialize()
+                      print("MCP session initialized successfully.")
+
+                      result = await session.list_tools()
+                      tool_names = sorted(tool.name for tool in result.tools)
+
+                      print("Available tools:")
+                      for name in tool_names:
+                          print(f"- {name}")
+
+                      expected = {
+                          "context_search",
+                          "knowledgebase_search",
+                          "memory_add",
+                      }
+
+                      missing = expected - set(tool_names)
+                      if missing:
+                          raise RuntimeError(
+                              "Expected tools not available: "
+                              + ", ".join(sorted(missing))
+                          )
+
+                      print("All three expected Meko tools are available.")
+                      print("Dedicated datapack ID was supplied.")
+
+          asyncio.run(main())
+          PY

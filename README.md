@@ -1,30 +1,39 @@
 # MemoryGuard Support
 
-Meko-powered customer support prototype with verified shared memory.
+Meko-powered customer-support continuity prototype with policy checks and safe human escalation.
 
 ## Human problem
 
-Customers can be forced to repeat their history, receive contradictory answers,
-or be given advice based on outdated policy. MemoryGuard Support retrieves
-relevant prior context from Meko, checks the current policy source, and either
-provides cautious next steps or escalates when facts are missing.
+Customers can be forced to repeat their history, receive contradictory answers, or be given advice based on outdated policy. MemoryGuard Support retrieves relevant prior context, checks the current policy source, identifies missing evidence, and recommends a cautious response or human review.
+
+## Demo workflow
+
+The Streamlit app provides two clearly labeled modes:
+
+- **Local demo — synthetic data:** runs the complete workflow with the fictional customer records, support history, and policy included in this repository. This mode is suitable for a walkthrough without a live Meko connection.
+- **Live Meko:** retrieves customer context with Meko `context_search` and policy knowledge with Meko `knowledgebase_search`, using the configured datapack ID. This mode requires working Meko credentials and validated live tool schemas.
+
+Select one of six fictional customer scenarios, review or edit the customer's message, and run the workflow. The result displays the workflow decision, policy-source checks, recommended response, missing evidence, customer history, and policy details.
 
 ## Architecture
 
-- **Meko**: persistent memory and context retrieval through its MCP server.
-- **LangGraph**: explicit workflow: retrieve history → verify policy → resolve/escalate.
-- **Streamlit**: demo interface.
-- **Synthetic data**: fictional customer and policy records only.
+- **Meko:** persistent memory and context retrieval through its MCP server (live mode).
+- **LangGraph:** explicit workflow: retrieve history → retrieve policy → verify policy safeguards → resolve or escalate.
+- **Streamlit:** interactive demo interface with local synthetic and live Meko modes.
+- **Synthetic data:** fictional customer and support records only.
 
 ## Important safety boundaries
 
 - This prototype never issues refunds or changes customer accounts.
-- A prior answer is not treated as proof that a current policy permits an action.
-- Missing transaction facts or policy uncertainty cause escalation.
-- Meko calls explicitly include the dedicated MemoryGuard datapack ID.
+- A prior answer, stored promise, or customer statement is not proof that a current policy permits an action.
+- Missing transaction facts or policy uncertainty cause human escalation.
+- A passing policy-source check does not establish refund eligibility or verify payment facts.
+- The demo policy is fictional and must not be used for real customer decisions.
+- Do not enter real customer personal information, payment-card information, passwords, or authentication codes.
+- Meko calls explicitly include the configured MemoryGuard Support datapack ID. This is an application-level selection, not a guarantee that the API key is technically restricted to one datapack.
 - Never commit `.env`; it contains the private Meko API key.
 
-## Run
+## Run locally
 
 Requires Python 3.11 or newer.
 
@@ -48,32 +57,48 @@ Install dependencies:
 pip install -r requirements.txt
 ```
 
-Copy `.env.example` to `.env`, then set `MEKO_API_KEY` to a key created in Meko Settings → API Keys. Keep the key private. The datapack ID is prefilled for the MemoryGuard Support datapack created for this project.
-
 Start the application:
 
 ```bash
 streamlit run app/main.py
 ```
 
-## Meko connection details
+The **Local demo — synthetic data** mode works without Meko credentials.
 
-The app connects to `https://mcp.mekodata.ai/mcp` using the MCP Python SDK. It sends the API key in the `Authorization: Bearer ...` header and includes the required `User-Agent` header. Calls target only the configured `MEKO_DATAPACK_ID`.
+## Configure live Meko mode
 
-The app currently uses Meko context_search to retrieve relevant context, knowledgebase_search to retrieve policy knowledge, and memory_add only when the user explicitly clicks Save this synthetic outcome to Meko. These tool names and argument schemas still need to be validated against the live Meko MCP server.
+Create a local `.env` file based on `.env.example` and set:
 
-## Current prototype limitations
+```dotenv
+MEKO_API_KEY=your_private_key
+MEKO_DATAPACK_ID=your_memoryguard_datapack_id
+MEKO_MCP_URL=https://mcp.mekodata.ai/mcp
+```
 
-- Policy verification is deterministic and intentionally narrow (billing/refund demo).
-- No production LLM is required in this first runnable prototype.
-- The included JSON files are starter examples; they are not automatically
-  imported into Meko. Add the policy document to the dedicated datapack's
-  Knowledge section after reviewing it.
-- The workflow should be tested against the live Meko account before presenting
-  it as a completed integration.
+Keep the API key private. Do not paste it into chat, commit it, or include it in screenshots. Use the dedicated MemoryGuard Support datapack ID.
 
-## Test
+The app sends the API key in the `Authorization: Bearer ...` header and includes a `User-Agent` header. The current implementation expects the Meko tools `context_search`, `knowledgebase_search`, and `memory_add`. Their availability and argument schemas must be confirmed against the live MCP server before claiming live integration is complete.
+
+The app only saves a synthetic outcome when a user explicitly selects the save action in Live Meko mode.
+
+## Policy document
+
+The demo policy is maintained at `data/customer_support_policies.md`. Upload the current version to the dedicated MemoryGuard Support datapack's Knowledge Base and confirm that it has been indexed before testing live retrieval.
+
+## Tests
+
+Run the automated test suite:
 
 ```bash
 pytest
 ```
+
+GitHub Actions runs the tests on pushes and pull requests.
+
+## Current limitations
+
+- Policy verification is deterministic and intentionally narrow (billing/refund demo).
+- Local demo mode uses repository fixtures; it does not demonstrate live Meko retrieval.
+- Live Meko authentication and tool schemas must be validated before describing the Meko connection as operational.
+- The included JSON files are synthetic starter records and are not automatically imported into Meko.
+- This is a prototype, not a production customer-support system.

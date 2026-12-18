@@ -134,6 +134,7 @@ def verify_policy(state: SupportState) -> SupportState:
             "policy_version": version or None,
             "effective_date": effective_date_text or None,
             "policy_status": status_text or None,
+            "policy_text": policy_text,
             "metadata_checks": metadata_checks,
             **safeguard_checks,
         }

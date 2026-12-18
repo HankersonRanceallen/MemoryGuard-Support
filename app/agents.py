@@ -150,6 +150,8 @@ def resolve_or_escalate(state: SupportState) -> SupportState:
         else "No matching prior customer context was returned from Meko."
     )
 
+    issue = (state.get("issue") or "").lower()
+
     if not policy.get("verified"):
         answer = (
             "I can't safely recommend a refund or account action because the current "
@@ -158,14 +160,56 @@ def resolve_or_escalate(state: SupportState) -> SupportState:
         )
         status = "Escalate — policy not verified"
     else:
-        answer = (
-            "Thanks for reporting this. The demo policy allows a refund review "
-            "within 30 calendar days, but a duplicate charge must be checked against "
-            "transaction records. A support specialist must verify the transaction "
-            "date, payment status, and order details before confirming eligibility. "
-            "No refund or reversal is promised. "
-            f"{history_note}"
-        )
+        if any(term in issue for term in ("more than 30 days", "over 30 days", "outside the 30-day", "outside 30 days")):
+            answer = (
+                "Thanks for explaining. The demo policy allows a refund review within "
+                "30 calendar days of purchase. You mentioned the purchase may have been "
+                "more than 30 days ago, but that date has not been independently verified. "
+                "A support specialist must check the original purchase date, order details, "
+                "and applicable policy before determining whether a refund review is available. "
+                "This is not an automatic denial or approval. "
+                f"{history_note}"
+            )
+        elif any(term in issue for term in ("previous support agent", "previous agent", "promised a refund", "told me i would receive")):
+            answer = (
+                "Thanks for sharing what you were told previously. A prior support statement "
+                "is useful history, but it does not by itself confirm refund eligibility or approval. "
+                "A support specialist must review the current policy, transaction date, payment status, "
+                "and any documented approval before confirming next steps. "
+                f"{history_note}"
+            )
+        elif any(term in issue for term in ("pending authorization", "pending card", "authorization")):
+            answer = (
+                "A pending card authorization does not by itself establish that a completed charge "
+                "was posted or that a duplicate charge occurred. A support specialist must check the "
+                "payment processor and transaction status before advising on a refund or reversal. "
+                "No reversal is promised. "
+                f"{history_note}"
+            )
+        elif any(term in issue for term in ("don't have the transaction", "do not have the transaction", "transaction details", "records are unavailable")):
+            answer = (
+                "Thanks for reporting the multiple charges. Without transaction details or processor "
+                "records, we cannot confirm whether multiple completed charges occurred. A support "
+                "specialist must verify the transactions and payment status before considering any "
+                "refund or reversal. "
+                f"{history_note}"
+            )
+        elif any(term in issue for term in ("different answers", "conflicting", "which one should i trust")):
+            answer = (
+                "I understand that receiving different answers is frustrating. Earlier support guidance "
+                "should be treated as history, not as authority to override the current policy. A support "
+                "specialist should review the current policy and transaction records, resolve the conflict, "
+                "and provide one confirmed answer. "
+                f"{history_note}"
+            )
+        else:
+            answer = (
+                "Thanks for reporting this. The demo policy allows a refund review within 30 calendar "
+                "days, but a duplicate charge must be checked against transaction records. A support "
+                "specialist must verify the transaction date, payment status, and order details before "
+                "confirming eligibility. No refund or reversal is promised. "
+                f"{history_note}"
+            )
         status = "Human review required — transaction verification"
 
     return {

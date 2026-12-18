@@ -55,6 +55,18 @@ def run_local_demo(customer_id: str, issue: str, history_records: list[dict], po
         {"customer_id": customer_id, "issue": issue, "customer_history": history_text,
          "policy_result": policy_check["policy_result"]}
     )
+    # Local demo history comes from repository fixtures, not from a live Meko call.
+    resolution["answer"] = (
+        resolution["answer"]
+        .replace(
+            "Prior customer context was retrieved from Meko and treated as background, not proof.",
+            "Prior customer context was retrieved from local synthetic demo data and treated as background, not proof.",
+        )
+        .replace(
+            "No matching prior customer context was returned from Meko.",
+            "No matching prior customer context was found in local synthetic demo data.",
+        )
+    )
     return {
         **policy_check,
         **resolution,

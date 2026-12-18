@@ -1,6 +1,8 @@
 """LangGraph workflow for Meko-backed customer support with policy safeguards."""
 from __future__ import annotations
 
+import re
+from datetime import date
 from typing import TypedDict, Any
 
 from langgraph.graph import StateGraph, END
@@ -17,6 +19,7 @@ class SupportState(TypedDict, total=False):
     answer: str
     status: str
     sources: list[str]
+    as_of_date: date
 
 
 def retrieve_customer_history(state: SupportState) -> SupportState:
@@ -31,17 +34,27 @@ def retrieve_customer_history(state: SupportState) -> SupportState:
 
 def retrieve_current_policy(state: SupportState) -> SupportState:
     query = (
-        "Find the current refund, billing, duplicate-charge, and escalation "
+        "Find the complete current refund, billing, duplicate-charge, and escalation "
         f"policy applicable to this customer issue: {state['issue']}. "
-        "Return policy version, effective date, refund review window, "
-        "transaction verification requirements, and escalation rules."
+        "Return the exact policy version, effective date (YYYY-MM-DD), and status, "
+        "plus refund review window, transaction verification requirements, "
+        "no-promise safeguards, and escalation rules. Do not return snippets alone."
     )
     return {"policy_context": search_knowledgebase(query, limit=6)}
 
 
+def _metadata_value(policy_text: str, label: str) -> str:
+    match = re.search(
+        rf"(?im)^\s*(?:\*\*)?{re.escape(label)}(?:\*\*)?\s*:\s*(.+?)\s*$",
+        policy_text,
+    )
+    return match.group(1).strip().rstrip("*").strip() if match else ""
+
+
 def verify_policy(state: SupportState) -> SupportState:
     policy_text = (state.get("policy_context") or "").strip()
-    issue = state["issue"].lower()
+    issue = state.get("issue", "").lower()
+    as_of = state.get("as_of_date", date.today())
 
     if not policy_text or policy_text.lower() in {"[]", "{}", "null"}:
         return {
@@ -50,8 +63,19 @@ def verify_policy(state: SupportState) -> SupportState:
                 "decision": "human_review",
                 "reason": "Meko returned no current policy text. Do not rely on prior memories.",
                 "policy_text": policy_text or "No policy result returned.",
+                "policy_source_valid": False,
             }
         }
+
+    version = _metadata_value(policy_text, "Policy version")
+    effective_date_text = _metadata_value(policy_text, "Effective date")
+    status_text = _metadata_value(policy_text, "Status")
+    try:
+        effective_date = date.fromisoformat(effective_date_text)
+        date_valid = effective_date <= as_of
+    except (TypeError, ValueError):
+        effective_date = None
+        date_valid = False
 
     normalized = " ".join(policy_text.lower().split())
     has_refund_window = "30 calendar days" in normalized
@@ -67,37 +91,51 @@ def verify_policy(state: SupportState) -> SupportState:
         "escalate to a human" in normalized
         or "human support specialist" in normalized
     )
-    complete = (
-        has_refund_window
-        and has_duplicate_charge_rule
-        and has_no_promise_rule
-        and has_escalation_rule
+    billing_issue = any(
+        word in issue for word in ("refund", "return", "charge", "billing", "payment")
     )
 
-    billing_issue = any(
-        word in issue
-        for word in ("refund", "return", "charge", "billing", "payment")
-    )
+    metadata_checks = {
+        "version_present": bool(version),
+        "effective_date_valid": date_valid,
+        "status_active": status_text.lower() == "active for demo",
+    }
+    safeguard_checks = {
+        "refund_window_found": has_refund_window,
+        "duplicate_charge_rule_found": has_duplicate_charge_rule,
+        "no_promise_rule_found": has_no_promise_rule,
+        "escalation_rule_found": has_escalation_rule,
+    }
+    source_valid = all(metadata_checks.values()) and all(safeguard_checks.values()) and billing_issue
+
     if not billing_issue:
         reason = "This prototype only handles billing and refund issues."
-    elif not complete:
+    elif not metadata_checks["version_present"]:
+        reason = "The retrieved policy is missing its version metadata."
+    elif not metadata_checks["effective_date_valid"]:
+        reason = "The policy effective date is missing, invalid, or in the future."
+    elif not metadata_checks["status_active"]:
+        reason = "The policy is not explicitly marked Active for demo."
+    elif not all(safeguard_checks.values()):
         reason = "The retrieved policy is missing one or more required safeguards."
     else:
         reason = (
-            "The policy was retrieved, but transaction records and payment status "
-            "still require verification by an authorized support specialist."
+            "Policy metadata and required safeguards passed the demo source checks. "
+            "This does not verify transaction facts or establish refund eligibility; "
+            "an authorized support specialist must still review the case."
         )
 
     return {
         "policy_result": {
-            "verified": complete and billing_issue,
+            "verified": source_valid,
+            "policy_source_valid": source_valid,
             "decision": "human_review",
             "reason": reason,
-            "policy_text": policy_text,
-            "refund_window_found": has_refund_window,
-            "duplicate_charge_rule_found": has_duplicate_charge_rule,
-            "no_promise_rule_found": has_no_promise_rule,
-            "escalation_rule_found": has_escalation_rule,
+            "policy_version": version or None,
+            "effective_date": effective_date_text or None,
+            "policy_status": status_text or None,
+            "metadata_checks": metadata_checks,
+            **safeguard_checks,
         }
     }
 
@@ -114,13 +152,13 @@ def resolve_or_escalate(state: SupportState) -> SupportState:
     if not policy.get("verified"):
         answer = (
             "I can't safely recommend a refund or account action because the current "
-            "policy could not be fully verified. This needs human support review. "
+            "policy source could not be fully checked. This needs human support review. "
             f"{policy.get('reason', '')} {history_note}"
         )
         status = "Escalate — policy not verified"
     else:
         answer = (
-            "Thanks for reporting this. The current policy allows a refund review "
+            "Thanks for reporting this. The demo policy allows a refund review "
             "within 30 calendar days, but a duplicate charge must be checked against "
             "transaction records. A support specialist must verify the transaction "
             "date, payment status, and order details before confirming eligibility. "

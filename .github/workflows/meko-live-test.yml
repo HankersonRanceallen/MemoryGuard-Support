@@ -58,6 +58,8 @@ jobs:
                           "context_search",
                           "knowledgebase_search",
                           "memory_add",
+                          "conversation_create",
+                          "memory_search",
                       }
                       missing = expected - set(by_name)
                       if missing:

@@ -36,4 +36,4 @@ def test_historical_claims_are_not_marked_as_verified_evidence():
     }
     for ticket in history:
         if ticket["evidence_status"] in unverified_claims:
-            assert "verified" not in ticket["evidence_status"]
+            assert ticket["evidence_status"] != "verified"

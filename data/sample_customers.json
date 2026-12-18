@@ -3,12 +3,36 @@
     "customer_id": "CUST-1001",
     "name": "Alex Morgan",
     "email": "alex@example.test",
-    "note": "Synthetic demo customer. Previously contacted support about a billing question."
+    "note": "Synthetic demo customer. Reports a possible duplicate charge. No payment processor record is supplied in the demo."
   },
   {
     "customer_id": "CUST-1002",
     "name": "Jordan Lee",
     "email": "jordan@example.test",
-    "note": "Synthetic demo customer. No prior support history supplied."
+    "note": "Synthetic demo customer. Requests a refund and says the purchase was made more than 30 days ago. Purchase date is not independently verified."
+  },
+  {
+    "customer_id": "CUST-1003",
+    "name": "Taylor Brooks",
+    "email": "taylor@example.test",
+    "note": "Synthetic demo customer. Reports that a previous support agent promised a refund. The promise is historical context and is not proof of eligibility or approval."
+  },
+  {
+    "customer_id": "CUST-1004",
+    "name": "Casey Rivera",
+    "email": "casey@example.test",
+    "note": "Synthetic demo customer. Sees a pending card authorization and believes it is a completed duplicate charge. Settlement status is unknown."
+  },
+  {
+    "customer_id": "CUST-1005",
+    "name": "Morgan Patel",
+    "email": "morgan@example.test",
+    "note": "Synthetic demo customer. Reports multiple charges, but transaction records are unavailable. Requires human verification."
+  },
+  {
+    "customer_id": "CUST-1006",
+    "name": "Riley Chen",
+    "email": "riley@example.test",
+    "note": "Synthetic demo customer. Has conflicting support guidance from two earlier contacts. Current policy and transaction records must take precedence."
   }
 ]

@@ -5,6 +5,52 @@
     "date": "2026-12-01",
     "issue": "Customer asked whether a pending card authorization was a completed charge.",
     "resolution": "Agent explained that pending authorizations require payment-status verification and did not promise a refund.",
+    "evidence_status": "historical_note_only",
+    "synthetic": true
+  },
+  {
+    "customer_id": "CUST-1002",
+    "ticket_id": "TKT-2002",
+    "date": "2026-12-03",
+    "issue": "Customer requested a refund and stated the purchase was more than 30 days ago.",
+    "resolution": "Purchase date was not verified from transaction records; case left for human review.",
+    "evidence_status": "customer_claim_unverified",
+    "synthetic": true
+  },
+  {
+    "customer_id": "CUST-1003",
+    "ticket_id": "TKT-2003",
+    "date": "2026-12-04",
+    "issue": "Customer reported that a previous support agent promised a refund.",
+    "resolution": "The reported promise was recorded as a customer-reported historical claim; no approval or refund transaction was verified.",
+    "evidence_status": "customer_claim_unverified",
+    "synthetic": true
+  },
+  {
+    "customer_id": "CUST-1004",
+    "ticket_id": "TKT-2004",
+    "date": "2026-12-05",
+    "issue": "Customer saw a pending card authorization and believed it was a completed duplicate charge.",
+    "resolution": "Settlement status was unknown. Agent explained that pending authorizations are not necessarily completed charges and requested payment-status verification.",
+    "evidence_status": "payment_status_unknown",
+    "synthetic": true
+  },
+  {
+    "customer_id": "CUST-1005",
+    "ticket_id": "TKT-2005",
+    "date": "2026-12-06",
+    "issue": "Customer reported multiple charges, but transaction records were unavailable.",
+    "resolution": "No duplicate charge was confirmed. Case escalated for review against payment processor records.",
+    "evidence_status": "transaction_evidence_missing",
+    "synthetic": true
+  },
+  {
+    "customer_id": "CUST-1006",
+    "ticket_id": "TKT-2006",
+    "date": "2026-12-07",
+    "issue": "Customer reported conflicting guidance from two earlier support contacts.",
+    "resolution": "Earlier guidance was treated as historical context only. Current policy and verified transaction records were required; case escalated.",
+    "evidence_status": "conflicting_historical_guidance",
     "synthetic": true
   }
 ]

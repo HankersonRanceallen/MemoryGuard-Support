@@ -231,7 +231,7 @@ if result:
 
     st.markdown("**What still needs verification**")
     checklist = evidence_checklist(st.session_state.get("last_customer_id", customer_id))
-    st.markdown("\\n".join(f"- {item}" for item in checklist))
+    st.markdown("\n".join(f"- {item}" for item in checklist))
 
     with st.expander("Customer history retrieved"):
         st.caption("Historical context is useful, but it is not proof of a transaction or approval.")

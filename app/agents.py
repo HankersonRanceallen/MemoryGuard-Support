@@ -45,7 +45,7 @@ def retrieve_current_policy(state: SupportState) -> SupportState:
 
 def _metadata_value(policy_text: str, label: str) -> str:
     match = re.search(
-        rf"(?im)^\s*(?:\*\*)?{re.escape(label)}(?:\*\*)?\s*:\s*(.+?)\s*$",
+        rf"(?im)^\s*\*{{0,2}}{re.escape(label)}\*{{0,2}}\s*:\*{{0,2}}\s*(.+?)\s*$",
         policy_text,
     )
     return match.group(1).strip().rstrip("*").strip() if match else ""

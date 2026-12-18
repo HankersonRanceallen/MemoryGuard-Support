@@ -2,7 +2,10 @@
 
 **Policy version:** 2026-12-demo-v1  
 **Effective date:** 2026-12-14  
-**Status:** Fictional demonstration policy; not a real company's policy.
+**Status:** Active for demo
+
+This is a fictional demonstration policy for the MemoryGuard Support prototype.
+It is not a real company's policy and must not be used to make real account decisions.
 
 ## Refund review
 

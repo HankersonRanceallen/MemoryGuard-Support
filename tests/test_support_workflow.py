@@ -87,3 +87,13 @@ def test_verified_policy_does_not_promise_refund():
     })
     assert "No refund or reversal is promised." in result["answer"]
     assert "Human review required" in result["status"]
+
+def test_over_30_day_refund_request_is_not_automatically_denied():
+    result = resolve_or_escalate({
+        "issue": "I want a refund, but I believe my purchase was more than 30 days ago.",
+        "customer_history": "Customer says purchase was over 30 days ago; date unverified.",
+        "policy_result": {"verified": True},
+    })
+    assert "not been independently verified" in result["answer"]
+    assert "not an automatic denial or approval" in result["answer"]
+    assert "specialist" in result["answer"]

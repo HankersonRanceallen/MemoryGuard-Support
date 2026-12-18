@@ -1,6 +1,8 @@
 {
   "policy_version": "2026-12-demo-v1",
   "effective_date": "2026-12-14",
+  "status": "Active for demo",
+  "policy_type": "fictional demonstration policy; not a real company's policy",
   "refund_policy": {
     "name": "Demo Refund and Billing Policy",
     "rule": "Customers may request a refund review within 30 calendar days of purchase. A duplicate charge must be verified against transaction records. Never guarantee a refund until payment status, order details, and the applicable policy are checked by an authorized support specialist.",

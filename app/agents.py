@@ -91,8 +91,16 @@ def verify_policy(state: SupportState) -> SupportState:
         "escalate to a human" in normalized
         or "human support specialist" in normalized
     )
+    # Support-history conflicts are in scope even when the customer does not
+    # repeat billing keywords in the current message. The scenario's retrieved
+    # history and the policy scope establish that this is a billing-support case.
     billing_issue = any(
-        word in issue for word in ("refund", "return", "charge", "billing", "payment")
+        word in issue
+        for word in (
+            "refund", "return", "charge", "billing", "payment",
+            "support agent", "support agents", "different answers",
+            "conflicting", "which one should i trust", "guidance",
+        )
     )
 
     metadata_checks = {

@@ -1,4 +1,3 @@
-
 name: Meko Live Connection Test
 
 on:
@@ -20,7 +19,7 @@ jobs:
       - name: Install MCP SDK
         run: pip install "mcp>=1.9,<2"
 
-      - name: Connect and inspect live tool schemas
+      - name: Verify Meko retrieval and memory write
         env:
           MEKO_API_KEY: ${{ secrets.MEKO_API_KEY }}
           MEKO_DATAPACK_ID: ${{ secrets.MEKO_DATAPACK_ID }}
@@ -33,11 +32,48 @@ jobs:
           from mcp import ClientSession
           from mcp.client.streamable_http import streamablehttp_client
 
+          MARKER = "MG-TEST-2026-12-18-MEKO-MEMORY-WRITE"
+          AGENT_ID = "memoryguard_support"
+
+          def result_text(result):
+              parts = []
+              for item in getattr(result, "content", []) or []:
+                  if getattr(item, "text", None):
+                      parts.append(item.text)
+              return "\\n".join(parts)
+
+          def find_conversation_id(value):
+              if isinstance(value, dict):
+                  for key in ("conversation_id", "id"):
+                      candidate = value.get(key)
+                      if isinstance(candidate, str) and candidate:
+                          return candidate
+                  for child in value.values():
+                      found = find_conversation_id(child)
+                      if found:
+                          return found
+              elif isinstance(value, list):
+                  for child in value:
+                      found = find_conversation_id(child)
+                      if found:
+                          return found
+              elif isinstance(value, str):
+                  try:
+                      return find_conversation_id(json.loads(value))
+                  except (json.JSONDecodeError, TypeError):
+                      return None
+              return None
+
+          async def call_tool(session, name, arguments):
+              result = await session.call_tool(name, arguments=arguments)
+              if getattr(result, "isError", False):
+                  raise RuntimeError(f"{name} returned an MCP error: {result_text(result)}")
+              return result
+
           async def main():
               url = os.environ["MEKO_MCP_URL"]
               api_key = os.environ["MEKO_API_KEY"]
               datapack_id = os.environ["MEKO_DATAPACK_ID"]
-
               if not api_key or not datapack_id:
                   raise RuntimeError("Required GitHub secrets are missing.")
 
@@ -50,32 +86,96 @@ jobs:
               async with streamablehttp_client(url, headers=headers) as streams:
                   async with ClientSession(streams[0], streams[1]) as session:
                       await session.initialize()
-                      print("MCP session initialized successfully.")
+                      print("Meko authentication and MCP initialization passed.")
 
-                      result = await session.list_tools()
-                      by_name = {tool.name: tool for tool in result.tools}
-                      expected = {
-                          "context_search",
+                      listed = await session.list_tools()
+                      available = {tool.name for tool in listed.tools}
+                      required = {
+                          "conversation_create",
                           "knowledgebase_search",
                           "memory_add",
-                          "conversation_create",
                           "memory_search",
                       }
-                      missing = expected - set(by_name)
+                      missing = required - available
                       if missing:
+                          raise RuntimeError("Missing Meko tools: " + ", ".join(sorted(missing)))
+
+                      print("Creating a clearly labeled integration-test conversation...")
+                      created = await call_tool(session, "conversation_create", {
+                          "title": "MemoryGuard Meko Integration Verification",
+                          "agent_id": AGENT_ID,
+                          "datapack_id": datapack_id,
+                          "metadata": json.dumps({
+                              "project": "MemoryGuard-Support",
+                              "purpose": "integration_test",
+                              "synthetic": True,
+                          }),
+                      })
+                      conversation_id = find_conversation_id(
+                          [item.text for item in getattr(created, "content", []) if getattr(item, "text", None)]
+                      )
+                      if not conversation_id:
                           raise RuntimeError(
-                              "Expected tools not available: "
-                              + ", ".join(sorted(missing))
+                              "conversation_create returned no recognizable conversation ID: "
+                              + result_text(created)
+                          )
+                      print("Test conversation created successfully.")
+
+                      print("Searching the dedicated datapack knowledge base...")
+                      kb = await call_tool(session, "knowledgebase_search", {
+                          "query": "What must support staff verify before reversing a reported duplicate charge?",
+                          "conversation_id": conversation_id,
+                          "datapack_id": datapack_id,
+                          "limit": 5,
+                          "agent_id": AGENT_ID,
+                      })
+                      kb_text = result_text(kb)
+                      if not kb_text.strip():
+                          raise RuntimeError("Knowledge-base search returned no readable content.")
+                      print("Knowledge-base retrieval returned content:")
+                      print(kb_text[:6000])
+
+                      print("Writing a synthetic integration-test memory...")
+                      memory_text = (
+                          f"{MARKER}: Meko MCP memory_add succeeded for the MemoryGuard-Support "
+                          "integration test. Synthetic test marker only; not a customer fact, "
+                          "support policy, refund decision, or production record."
+                      )
+                      added = await call_tool(session, "memory_add", {
+                          "text": memory_text,
+                          "conversation_id": conversation_id,
+                          "datapack_id": datapack_id,
+                          "agent_id": AGENT_ID,
+                          "metadata": json.dumps({
+                              "type": "integration_test",
+                              "project": "MemoryGuard-Support",
+                              "synthetic": True,
+                          }),
+                      })
+                      print("memory_add response:")
+                      print(result_text(added)[:3000])
+
+                      print("Searching for the exact test memory in the same datapack and conversation...")
+                      verified = await call_tool(session, "memory_search", {
+                          "query": MARKER,
+                          "conversation_id": conversation_id,
+                          "datapack_id": datapack_id,
+                          "run_id": conversation_id,
+                          "limit": 5,
+                          "agent_id": AGENT_ID,
+                      })
+                      verified_text = result_text(verified)
+                      print("memory_search response:")
+                      print(verified_text[:6000])
+                      if MARKER not in verified_text:
+                          raise RuntimeError(
+                              "Memory search did not return the unique test marker. "
+                              "The write is not considered verified."
                           )
 
-                      print("Required tools are available. Input schemas:")
-                      for name in sorted(expected):
-                          tool = by_name[name]
-                          print(f"\\n--- {name} ---")
-                          print(json.dumps(tool.inputSchema, indent=2, sort_keys=True))
-
-                      print("\\nDatapack ID is configured; no memory has been written.")
-                      print("Schema inspection complete.")
+                      print("PASS: knowledge-base retrieval returned content.")
+                      print("PASS: synthetic memory was written and found again.")
+                      print("PASS: all operations used the dedicated MemoryGuard datapack.")
 
           asyncio.run(main())
           PY

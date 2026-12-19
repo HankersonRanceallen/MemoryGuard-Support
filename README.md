@@ -1,6 +1,6 @@
 # MemoryGuard Support
 
-Customer-support continuity prototype with policy checks, safe human escalation, and an optional Meko MCP integration.
+Customer-support continuity prototype with policy checks, safe human escalation, and a verified live Meko MCP integration test.
 
 ## Human problem
 
@@ -13,7 +13,7 @@ The prototype retrieves relevant customer history, checks policy safeguards, ide
 The Streamlit app provides two clearly labeled modes:
 
 - **Local demo — synthetic data:** runs with the fictional customer records, support history, and policy included in this repository. It works without Meko credentials and is the recommended mode for a reliable walkthrough.
-- **Live Meko — requires valid credentials:** the app includes an MCP client and a LangGraph workflow intended to retrieve customer context with Meko `context_search` and policy knowledge with `knowledgebase_search`, using the configured datapack ID. Live end-to-end operation has **not yet been verified**; successful authentication and confirmation of the live tool schemas are still required.
+- **Live Meko — requires valid credentials:** the app includes an MCP client and a LangGraph workflow intended to retrieve customer context and policy knowledge from the configured Meko datapack. The live integration test described below verifies MCP authentication and initialization, test-conversation creation, knowledge-base retrieval, synthetic memory writing, and retrieval of that same memory. This confirms those tested MCP operations; it does not by itself verify every live app workflow or customer scenario.
 
 Select one of six fictional customer scenarios, review or edit the customer's message, and run the workflow. The result displays the workflow decision, policy-source checks, recommended response, missing evidence, customer history, and policy details.
 
@@ -22,8 +22,25 @@ Select one of six fictional customer scenarios, review or edit the customer's me
 - **Streamlit:** interactive interface with local synthetic and optional live Meko modes.
 - **Local workflow:** deterministic Python policy checks and scenario-specific response logic using repository fixtures.
 - **LangGraph:** orchestrates the intended live retrieval workflow: retrieve history → retrieve policy → verify policy safeguards → resolve or escalate.
-- **Meko MCP client:** optional integration for persistent context and knowledge retrieval when authentication and tool compatibility are working.
+- **Meko MCP client:** optional integration for persistent context and knowledge retrieval.
 - **Synthetic data:** fictional customer and support records only.
+
+## Live Meko integration test
+
+The GitHub Actions workflow **Meko Live Connection Test** successfully completed the following checks against the dedicated MemoryGuard Support datapack:
+
+1. Connected to the Meko MCP server; authentication and MCP initialization passed.
+2. Created a clearly labeled integration-test conversation.
+3. Retrieved indexed policy content from the datapack Knowledge Base, including duplicate-charge review requirements and required evidence.
+4. Wrote a clearly labeled synthetic integration-test memory using `memory_add`.
+5. Retrieved that exact test memory using `memory_search`.
+6. Confirmed that the tested operations used the dedicated MemoryGuard datapack.
+
+The test memory is explicitly marked as synthetic integration-test data, not a customer fact, support policy, refund decision, or production record.
+
+**What this verifies:** live MCP connectivity, authentication, conversation creation, Knowledge Base retrieval, memory writing, and memory recall for the tested workflow.
+
+**What it does not verify:** every Streamlit/LangGraph live workflow, all six customer scenarios, access to authoritative customer or payment systems, or the ability to make real billing decisions.
 
 ## Important safety boundaries
 
@@ -45,7 +62,7 @@ Create and activate a virtual environment:
 **Windows PowerShell**
 ```powershell
 python -m venv .venv
-.venv\Scripts\Activate.ps1
+.venv\\Scripts\\Activate.ps1
 ```
 
 **macOS/Linux**
@@ -80,7 +97,7 @@ MEKO_MCP_URL=https://mcp.mekodata.ai/mcp
 
 Keep the API key private. Do not paste it into chat, commit it, or include it in screenshots. Use the dedicated MemoryGuard Support datapack ID.
 
-The app sends the API key in the `Authorization: Bearer ...` header and includes a `User-Agent` header. The current implementation expects the Meko tools `context_search`, `knowledgebase_search`, and `memory_add`. Their availability, argument schemas, and successful authentication must be confirmed against the live MCP server before describing live integration as operational.
+The app sends the API key in the `Authorization: Bearer ...` header and includes a `User-Agent` header. The current application implementation expects the Meko tools `context_search`, `knowledgebase_search`, and `memory_add`. The separate live integration test also exercised `memory_search`. Tool availability and argument schemas can change; the successful test establishes the operations and schemas used by that test run.
 
 The app only saves a synthetic outcome when a user explicitly selects the save action in Live Meko mode.
 
@@ -96,13 +113,13 @@ Run the automated test suite from the repository root:
 python -m pytest -v
 ```
 
-The suite covers policy safeguards, synthetic history data, escalation behavior, and scenario-specific evidence checklists. GitHub Actions also runs the tests on pushes and pull requests.
+The suite covers policy safeguards, synthetic history data, escalation behavior, and scenario-specific evidence checklists. GitHub Actions also runs the tests on pushes and pull requests. The live Meko integration test is a separate check from the local automated test suite.
 
 ## Current limitations
 
 - Policy verification is deterministic and intentionally narrow (billing/refund demo).
 - Local demo mode uses repository fixtures and deterministic Python logic; it does not demonstrate live Meko retrieval or execute the LangGraph retrieval workflow.
-- Live Meko authentication and tool schemas have not been validated end-to-end; the live connection must be confirmed before claiming that integration works.
+- The live Meko integration test verifies only the MCP operations listed above; it does not establish that every live application path or customer scenario has been validated.
 - The included JSON files are synthetic starter records and are not automatically imported into Meko.
 - The prototype has no access to real customer accounts, order systems, payment processors, or refund tools.
 - This is a prototype, not a production customer-support system.
